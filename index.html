@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BG Remover Studio</title>
+<style>
+  *{box-sizing:border-box;font-family:system-ui,sans-serif}
+  body{margin:0;background:#0f172a;color:#e2e8f0;padding:16px}
+  .app{max-width:680px;margin:0 auto;background:#111827;border:1px solid #1f2937;border-radius:16px;padding:18px}
+  h1{margin:0 0 6px;font-size:20px;color:#fff}
+  .sub{margin:0 0 14px;font-size:13px;color:#94a3b8}
+  .row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+  button,a.btn{border:0;border-radius:10px;padding:10px 14px;font-weight:700;cursor:pointer;text-decoration:none;font-size:14px}
+  .primary{background:#2563eb;color:#fff}
+  .ok{background:#16a34a;color:#fff}
+  .ghost{background:#1f2937;color:#e2e8f0;border:1px solid #334155}
+  .stage{background:repeating-conic-gradient(#1e293b 0% 25%, #0f172a 0% 50%) 50% / 20px 20px;border:1px dashed #475569;border-radius:12px;min-height:260px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  canvas{max-width:100%;max-height:420px;display:none}
+  .status{margin-top:10px;font-size:13px;color:#93c5fd;min-height:18px}
+  .apiBox{margin-top:12px;display:flex;gap:8px;flex-wrap:wrap}
+  input[type="text"]{flex:1;min-width:200px;background:#0b1220;color:#fff;border:1px solid #334155;border-radius:10px;padding:9px 12px;font-size:13px}
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>Background Remover Studio</h1>
+  <p class="sub">No-login UI • API-ready + Instant Canvas Fallback</p>
+
+  <div class="row">
+    <input type="file" id="fileInput" accept="image/*" hidden onchange="onPick(this)">
+    <button class="primary" type="button" onclick="document.getElementById('fileInput').click()">📁 फोटो चुनें</button>
+    <button class="ghost" type="button" onclick="removeByApi()">⚡ AI BG Remove (API)</button>
+    <button class="ghost" type="button" onclick="fillBg('#ffffff')">⬜ White BG</button>
+    <button class="ghost" type="button" onclick="fillBg('#2563eb')">🟦 Blue BG</button>
+    <a class="ok btn" id="dl" style="display:none" download="output.png">⬇ PNG डाउनलोड</a>
+  </div>
+
+  <div class="apiBox">
+    <input type="text" id="apiUrl" placeholder="Optional Backend API URL (e.g. https://your-api/remove-bg)">
+  </div>
+
+  <div class="stage">
+    <canvas id="c"></canvas>
+    <span id="hint" style="color:#94a3b8;font-size:14px">पहले फोटो चुनें</span>
+  </div>
+  <div class="status" id="status">तैयार है</div>
+</div>
+
+<script>
+let currentFile = null;
+let originalImg = null;
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+
+function setStatus(t){ document.getElementById("status").textContent = t; }
+
+function onPick(inp){
+  const f = inp.files && inp.files[0];
+  if(!f) return;
+  currentFile = f;
+  const img = new Image();
+  img.onload = () => {
+    originalImg = img;
+    drawImage(img);
+    document.getElementById("hint").style.display = "none";
+    canvas.style.display = "block";
+    updateDownload();
+    setStatus("फोटो लोड हो गई। AI API लगा हो तो दबाएं या BG रंग चुनें।");
+  };
+  img.src = URL.createObjectURL(f);
+}
+
+function drawImage(img, bgColor = null){
+  const maxW = 1080;
+  const scale = Math.min(1, maxW / img.width);
+  canvas.width = Math.round(img.width * scale);
+  canvas.height = Math.round(img.height * scale);
+  if(bgColor){
+    ctx.fillStyle = bgColor;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  } else {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  }
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+}
+
+function fillBg(color){
+  if(!originalImg) return setStatus("पहले फोटो चुनें।");
+  drawImage(originalImg, color);
+  updateDownload();
+  setStatus("बैकग्राउंड रंग बदल गया।");
+}
+
+async function removeByApi(){
+  const url = document.getElementById("apiUrl").value.trim();
+  if(!currentFile) return setStatus("पहले फोटो चुनें।");
+  if(!url){
+    return setStatus("अभी API URL खाली है—बड़े ऐप्स की तरह Python/rembg या Cloud API URL डालो।");
+  }
+  setStatus("सर्वर पर भेज रहे हैं...");
+  try{
+    const fd = new FormData();
+    fd.append("image", currentFile);
+    const res = await fetch(url, { method: "POST", body: fd });
+    if(!res.ok) throw new Error("HTTP " + res.status);
+    const blob = await res.blob();
+    const img = new Image();
+    img.onload = () => {
+      originalImg = img;
+      drawImage(img);
+      updateDownload();
+      setStatus("AI बैकग्राउंड हट गया!");
+    };
+    img.src = URL.createObjectURL(blob);
+  } catch(e){
+    setStatus("API एरर: " + e.message + " (CORS या सर्वर चेक करें)");
+  }
+}
+
+function updateDownload(){
+  const dl = document.getElementById("dl");
+  dl.href = canvas.toDataURL("image/png");
+  dl.style.display = "inline-block";
+}
+</script>
+</body>
+</html>
